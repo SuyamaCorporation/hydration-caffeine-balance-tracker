@@ -1,0 +1,384 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>水分 & カフェイン バランス トラッカー</title>
+<script src="https://cdn.tailwindcss.com"></script>
+<style>
+  body { font-family: 'Hiragino Sans', 'Meiryo', sans-serif; background: #0f172a; color: #e2e8f0; }
+  .card { background: #1e293b; border: 1px solid #334155; }
+  canvas { display: block; max-width: 100%; }
+</style>
+</head>
+<body class="min-h-screen">
+
+<header class="bg-slate-900 border-b border-slate-700 py-4 px-6">
+  <div class="max-w-5xl mx-auto flex items-center gap-3">
+    <span class="text-3xl">💧</span>
+    <div>
+      <h1 class="text-2xl font-bold text-white">水分 & カフェイン バランス トラッカー</h1>
+      <p class="text-slate-400 text-sm">飲み物を記録してカフェイン蓄積と水分バランスを可視化</p>
+    </div>
+  </div>
+</header>
+
+<main class="max-w-5xl mx-auto p-4 space-y-4">
+  <!-- 個人設定 -->
+  <div class="card rounded-xl p-4">
+    <div class="flex items-center gap-4 flex-wrap">
+      <div>
+        <label class="block text-xs text-slate-400 mb-1">体重（kg）</label>
+        <input id="weight" type="number" value="60" min="30" max="150" class="w-24 bg-slate-700 border border-slate-600 rounded px-3 py-1.5 text-sm text-white" aria-label="体重">
+      </div>
+      <div class="text-sm text-slate-300">
+        推奨水分量: <span id="recommendedWater" class="text-cyan-400 font-bold">1800ml</span>/日
+      </div>
+      <button id="btnClearDay" class="ml-auto text-xs bg-red-900 hover:bg-red-800 text-red-300 px-3 py-1.5 rounded">🗑 今日のデータ消去</button>
+    </div>
+  </div>
+
+  <!-- 飲み物追加 -->
+  <div class="card rounded-xl p-5">
+    <h2 class="font-bold text-slate-200 mb-4">🥤 飲み物を記録</h2>
+    <div class="grid grid-cols-2 md:grid-cols-4 gap-3 mb-4">
+      <div class="md:col-span-2">
+        <label class="block text-xs text-slate-400 mb-1">飲み物の種類</label>
+        <select id="drinkType" class="w-full bg-slate-700 border border-slate-600 rounded px-3 py-2 text-sm text-white" aria-label="飲み物の種類">
+          <option value="water">💧 水（0mg）</option>
+          <option value="coffee">☕ コーヒー（95mg/200ml）</option>
+          <option value="espresso">☕ エスプレッソ（64mg/30ml）</option>
+          <option value="green_tea">🍵 緑茶（20mg/200ml）</option>
+          <option value="black_tea">🫖 紅茶（40mg/200ml）</option>
+          <option value="oolong_tea">🍵 ウーロン茶（15mg/200ml）</option>
+          <option value="energy_drink">⚡ エナジードリンク（80mg/250ml）</option>
+          <option value="cola">🥤 コーラ（34mg/350ml）</option>
+          <option value="milk_tea">🧋 ミルクティー（30mg/400ml）</option>
+          <option value="hojicha">🍵 ほうじ茶（5mg/200ml）</option>
+          <option value="sports">🏃 スポーツドリンク（0mg/500ml）</option>
+          <option value="juice">🍊 ジュース（0mg/200ml）</option>
+          <option value="milk">🥛 牛乳（5mg/200ml）</option>
+          <option value="matcha">🍵 抹茶ラテ（70mg/350ml）</option>
+          <option value="decaf">☕ デカフェコーヒー（5mg/200ml）</option>
+        </select>
+      </div>
+      <div>
+        <label class="block text-xs text-slate-400 mb-1">量（ml）</label>
+        <input id="drinkAmount" type="number" value="200" min="30" max="2000" step="10" class="w-full bg-slate-700 border border-slate-600 rounded px-3 py-2 text-sm text-white" aria-label="摂取量">
+      </div>
+      <div>
+        <label class="block text-xs text-slate-400 mb-1">時刻</label>
+        <input id="drinkTime" type="time" class="w-full bg-slate-700 border border-slate-600 rounded px-3 py-2 text-sm text-white" aria-label="摂取時刻">
+      </div>
+    </div>
+    <div id="drinkPreview" class="text-xs text-slate-400 mb-3"></div>
+    <button id="addDrink" class="w-full md:w-auto bg-cyan-600 hover:bg-cyan-700 text-white px-6 py-2 rounded-lg font-medium">追加 ＋</button>
+  </div>
+
+  <!-- ダッシュボード -->
+  <div class="grid grid-cols-2 md:grid-cols-4 gap-3">
+    <div class="card rounded-xl p-4 text-center">
+      <div class="text-xs text-slate-400 mb-1">今日の水分</div>
+      <div id="totalWater" class="text-2xl font-bold text-cyan-400">0ml</div>
+    </div>
+    <div class="card rounded-xl p-4 text-center">
+      <div class="text-xs text-slate-400 mb-1">カフェイン現在量</div>
+      <div id="currentCaffeine" class="text-2xl font-bold text-amber-400">0mg</div>
+    </div>
+    <div class="card rounded-xl p-4 text-center">
+      <div class="text-xs text-slate-400 mb-1">水分達成率</div>
+      <div id="waterRate" class="text-2xl font-bold text-emerald-400">0%</div>
+    </div>
+    <div class="card rounded-xl p-4 text-center">
+      <div class="text-xs text-slate-400 mb-1">カフェインカットオフ</div>
+      <div id="caffeineAdvice" class="text-sm font-bold text-rose-400">---</div>
+    </div>
+  </div>
+
+  <!-- 水分棒グラフ & カフェイン警告 -->
+  <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+    <div class="card rounded-xl p-5">
+      <h3 class="font-bold text-slate-200 mb-3">💧 水分摂取 vs 推奨</h3>
+      <canvas id="waterChart" height="120"></canvas>
+      <div id="hydrationStatus" class="mt-3 text-sm p-3 rounded-lg bg-slate-700"></div>
+    </div>
+    <div class="card rounded-xl p-5">
+      <h3 class="font-bold text-slate-200 mb-3">☕ カフェイン蓄積（半減期4h考慮）</h3>
+      <canvas id="caffeineChart" height="120"></canvas>
+      <div id="caffeineStatus" class="mt-3 text-sm p-3 rounded-lg bg-slate-700"></div>
+    </div>
+  </div>
+
+  <!-- 摂取履歴 -->
+  <div class="card rounded-xl p-5">
+    <h3 class="font-bold text-slate-200 mb-3">📋 今日の摂取履歴</h3>
+    <div id="drinkList" class="space-y-2"></div>
+    <div id="noRecord" class="text-slate-500 text-sm text-center py-4">まだ記録がありません</div>
+  </div>
+</main>
+
+<script>
+const DRINK_DATA = {
+  water: { name: '水', emoji: '💧', caffeinePer100: 0, isWater: true },
+  coffee: { name: 'コーヒー', emoji: '☕', caffeinePer100: 47.5, isWater: false },
+  espresso: { name: 'エスプレッソ', emoji: '☕', caffeinePer100: 213, isWater: false },
+  green_tea: { name: '緑茶', emoji: '🍵', caffeinePer100: 10, isWater: true },
+  black_tea: { name: '紅茶', emoji: '🫖', caffeinePer100: 20, isWater: true },
+  oolong_tea: { name: 'ウーロン茶', emoji: '🍵', caffeinePer100: 7.5, isWater: true },
+  energy_drink: { name: 'エナジードリンク', emoji: '⚡', caffeinePer100: 32, isWater: false },
+  cola: { name: 'コーラ', emoji: '🥤', caffeinePer100: 9.7, isWater: false },
+  milk_tea: { name: 'ミルクティー', emoji: '🧋', caffeinePer100: 7.5, isWater: false },
+  hojicha: { name: 'ほうじ茶', emoji: '🍵', caffeinePer100: 2.5, isWater: true },
+  sports: { name: 'スポーツドリンク', emoji: '🏃', caffeinePer100: 0, isWater: true },
+  juice: { name: 'ジュース', emoji: '🍊', caffeinePer100: 0, isWater: false },
+  milk: { name: '牛乳', emoji: '🥛', caffeinePer100: 2.5, isWater: false },
+  matcha: { name: '抹茶ラテ', emoji: '🍵', caffeinePer100: 20, isWater: false },
+  decaf: { name: 'デカフェ', emoji: '☕', caffeinePer100: 2.5, isWater: false },
+};
+
+function getTodayKey() { return 'drinks-' + new Date().toISOString().slice(0, 10); }
+function genId() { return Date.now().toString(36); }
+
+let records = JSON.parse(localStorage.getItem(getTodayKey()) || '[]');
+
+// Set default time to now
+function setDefaultTime() {
+  const now = new Date();
+  const h = now.getHours().toString().padStart(2, '0');
+  const m = now.getMinutes().toString().padStart(2, '0');
+  document.getElementById('drinkTime').value = `${h}:${m}`;
+}
+
+function updatePreview() {
+  const type = document.getElementById('drinkType').value;
+  const amount = parseInt(document.getElementById('drinkAmount').value) || 0;
+  const d = DRINK_DATA[type];
+  const caffeine = Math.round(d.caffeinePer100 * amount / 100);
+  document.getElementById('drinkPreview').textContent = `${d.name}: 水分 ${amount}ml / カフェイン ${caffeine}mg`;
+}
+
+function addDrink() {
+  const type = document.getElementById('drinkType').value;
+  const amount = parseInt(document.getElementById('drinkAmount').value) || 0;
+  const time = document.getElementById('drinkTime').value;
+  if (!amount || !time) return;
+  const d = DRINK_DATA[type];
+  const caffeine = Math.round(d.caffeinePer100 * amount / 100);
+  records.push({ id: genId(), type, name: d.name, emoji: d.emoji, amount, caffeine, time, isWater: d.isWater });
+  records.sort((a, b) => a.time.localeCompare(b.time));
+  save();
+  render();
+}
+
+function deleteRecord(id) {
+  records = records.filter(r => r.id !== id);
+  save(); render();
+}
+
+function save() { localStorage.setItem(getTodayKey(), JSON.stringify(records)); }
+
+function getCurrentCaffeine() {
+  const now = new Date();
+  const nowMinutes = now.getHours() * 60 + now.getMinutes();
+  let total = 0;
+  records.forEach(r => {
+    const [h, m] = r.time.split(':').map(Number);
+    const recMinutes = h * 60 + m;
+    const hoursElapsed = Math.max(0, (nowMinutes - recMinutes) / 60);
+    const halfLives = hoursElapsed / 4; // 4h half-life
+    total += r.caffeine * Math.pow(0.5, halfLives);
+  });
+  return Math.round(total);
+}
+
+function buildCaffeineTimeline() {
+  // Build hourly caffeine level for today (0-24h)
+  const hours = [];
+  const nowH = new Date().getHours();
+  for (let h = 0; h <= 23; h++) {
+    let level = 0;
+    records.forEach(r => {
+      const [rh, rm] = r.time.split(':').map(Number);
+      const drinkHour = rh + rm / 60;
+      if (drinkHour <= h + 0.5) {
+        const elapsed = h - drinkHour;
+        if (elapsed >= 0) {
+          level += r.caffeine * Math.pow(0.5, elapsed / 4);
+        }
+      }
+    });
+    hours.push({ h, level: Math.round(level) });
+  }
+  return hours;
+}
+
+function getCaffeineAdvice() {
+  // Find last time of day when caffeine drops below 50mg for good sleep
+  const timeline = buildCaffeineTimeline();
+  const totalCaffeine = records.reduce((s, r) => s + r.caffeine, 0);
+  if (totalCaffeine === 0) return { time: null, msg: 'カフェイン摂取なし' };
+  // Find cutoff: when to stop so level at sleep (23:00) is < 100mg
+  // Simple heuristic: last intake should be at least X hours before sleep
+  const MAX_SLEEP_CAFFEINE = 100;
+  for (let cutoff = 22; cutoff >= 0; cutoff--) {
+    let simLevel = 0;
+    records.forEach(r => {
+      const [rh] = r.time.split(':').map(Number);
+      if (rh <= cutoff) {
+        const elapsed = 23 - rh;
+        simLevel += r.caffeine * Math.pow(0.5, elapsed / 4);
+      }
+    });
+    if (simLevel < MAX_SLEEP_CAFFEINE) {
+      return { time: cutoff, msg: `${cutoff}時以降の摂取は睡眠の妨げになる可能性があります` };
+    }
+  }
+  return { time: 0, msg: '今日のカフェイン量が多めです。早めにカットを推奨' };
+}
+
+function drawWaterChart(recommended, total) {
+  const canvas = document.getElementById('waterChart');
+  canvas.width = canvas.parentElement.clientWidth - 40;
+  const ctx = canvas.getContext('2d');
+  const W = canvas.width, H = 120;
+  ctx.clearRect(0, 0, W, H);
+
+  const maxVal = Math.max(recommended * 1.3, total * 1.1, 100);
+  const barW = W * 0.3;
+
+  // Recommended bar
+  const recH = (recommended / maxVal) * (H - 20);
+  ctx.fillStyle = '#334155';
+  ctx.fillRect(W * 0.1, H - recH - 10, barW, recH);
+  ctx.fillStyle = '#10b981';
+  ctx.font = '12px sans-serif';
+  ctx.textAlign = 'center';
+  ctx.fillText('推奨', W * 0.1 + barW / 2, H - 2);
+  ctx.fillText(recommended + 'ml', W * 0.1 + barW / 2, H - recH - 14);
+
+  // Actual bar
+  const actualH = Math.min((total / maxVal) * (H - 20), H - 20);
+  const actualColor = total >= recommended ? '#3b82f6' : total >= recommended * 0.7 ? '#f59e0b' : '#ef4444';
+  ctx.fillStyle = actualColor;
+  ctx.fillRect(W * 0.6, H - actualH - 10, barW, actualH);
+  ctx.fillStyle = '#e2e8f0';
+  ctx.fillText('実績', W * 0.6 + barW / 2, H - 2);
+  ctx.fillText(total + 'ml', W * 0.6 + barW / 2, H - actualH - 14);
+}
+
+function drawCaffeineChart(timeline, nowH) {
+  const canvas = document.getElementById('caffeineChart');
+  canvas.width = canvas.parentElement.clientWidth - 40;
+  const ctx = canvas.getContext('2d');
+  const W = canvas.width, H = 120;
+  ctx.clearRect(0, 0, W, H);
+
+  const maxLevel = Math.max(...timeline.map(t => t.level), 200);
+  const padL = 30, padB = 20, padT = 10, padR = 5;
+  const chartW = W - padL - padR, chartH = H - padB - padT;
+
+  // Safe zone
+  ctx.fillStyle = '#10b98120';
+  const safeY = padT + (1 - 100 / maxLevel) * chartH;
+  ctx.fillRect(padL, safeY, chartW, chartH - (safeY - padT));
+
+  // Grid lines
+  [0, 100, 200, 400].forEach(v => {
+    if (v > maxLevel) return;
+    const y = padT + (1 - v / maxLevel) * chartH;
+    ctx.strokeStyle = '#334155'; ctx.lineWidth = 1;
+    ctx.beginPath(); ctx.moveTo(padL, y); ctx.lineTo(W - padR, y); ctx.stroke();
+    ctx.fillStyle = '#64748b'; ctx.font = '9px sans-serif'; ctx.textAlign = 'right';
+    ctx.fillText(v + 'mg', padL - 3, y + 3);
+  });
+
+  // Line
+  ctx.strokeStyle = '#f59e0b'; ctx.lineWidth = 2.5;
+  ctx.beginPath();
+  timeline.forEach((t, i) => {
+    const x = padL + (i / 23) * chartW;
+    const y = padT + (1 - Math.min(t.level, maxLevel) / maxLevel) * chartH;
+    i === 0 ? ctx.moveTo(x, y) : ctx.lineTo(x, y);
+  });
+  ctx.stroke();
+
+  // Now marker
+  const nowX = padL + (nowH / 23) * chartW;
+  ctx.strokeStyle = '#ef4444'; ctx.lineWidth = 1.5; ctx.setLineDash([3, 3]);
+  ctx.beginPath(); ctx.moveTo(nowX, padT); ctx.lineTo(nowX, H - padB); ctx.stroke();
+  ctx.setLineDash([]);
+  ctx.fillStyle = '#ef4444'; ctx.font = '9px sans-serif'; ctx.textAlign = 'center';
+  ctx.fillText('今', nowX, H - padB + 12);
+
+  // X axis labels
+  [0, 6, 12, 18, 23].forEach(h => {
+    const x = padL + (h / 23) * chartW;
+    ctx.fillStyle = '#64748b'; ctx.font = '9px sans-serif'; ctx.textAlign = 'center';
+    ctx.fillText(h + 'h', x, H - 2);
+  });
+}
+
+function render() {
+  const weight = parseInt(document.getElementById('weight').value) || 60;
+  const recommended = weight * 30; // 30ml/kg
+  document.getElementById('recommendedWater').textContent = recommended + 'ml';
+
+  const totalWater = records.reduce((s, r) => s + r.amount, 0);
+  const waterRate = Math.min(100, Math.round(totalWater / recommended * 100));
+  const currentCaffeine = getCurrentCaffeine();
+  const timeline = buildCaffeineTimeline();
+  const nowH = new Date().getHours();
+  const caffeineAdvice = getCaffeineAdvice();
+
+  document.getElementById('totalWater').textContent = totalWater + 'ml';
+  document.getElementById('currentCaffeine').textContent = currentCaffeine + 'mg';
+  document.getElementById('waterRate').textContent = waterRate + '%';
+  document.getElementById('caffeineAdvice').textContent = caffeineAdvice.time !== null ? `${caffeineAdvice.time}時まで` : '問題なし';
+
+  // Hydration status
+  const hStatus = document.getElementById('hydrationStatus');
+  if (waterRate >= 100) { hStatus.className = 'mt-3 text-sm p-3 rounded-lg bg-emerald-900 text-emerald-300'; hStatus.textContent = '✅ 目標達成！水分補給は十分です。'; }
+  else if (waterRate >= 70) { hStatus.className = 'mt-3 text-sm p-3 rounded-lg bg-amber-900 text-amber-300'; hStatus.textContent = `⚠ あと${recommended - totalWater}ml必要です。こまめに飲みましょう。`; }
+  else { hStatus.className = 'mt-3 text-sm p-3 rounded-lg bg-red-900 text-red-300'; hStatus.textContent = `🚨 水分不足です！あと${recommended - totalWater}ml飲む必要があります。脱水に注意。`; }
+
+  // Caffeine status
+  const cStatus = document.getElementById('caffeineStatus');
+  const totalCaffeine = records.reduce((s, r) => s + r.caffeine, 0);
+  if (currentCaffeine > 400) { cStatus.className = 'mt-3 text-sm p-3 rounded-lg bg-red-900 text-red-300'; cStatus.textContent = '🚨 カフェイン摂取量が多すぎます（1日400mg超）。カフェインを控えてください。'; }
+  else if (currentCaffeine > 200) { cStatus.className = 'mt-3 text-sm p-3 rounded-lg bg-amber-900 text-amber-300'; cStatus.textContent = `⚠ 体内カフェイン${currentCaffeine}mg。${caffeineAdvice.msg}`; }
+  else { cStatus.className = 'mt-3 text-sm p-3 rounded-lg bg-slate-700 text-slate-300'; cStatus.textContent = `✅ カフェイン量は正常範囲内（${currentCaffeine}mg）。良い睡眠のため14時以降は控えめに。`; }
+
+  // Record list
+  const list = document.getElementById('drinkList');
+  const noRec = document.getElementById('noRecord');
+  list.innerHTML = '';
+  if (records.length === 0) { noRec.classList.remove('hidden'); }
+  else {
+    noRec.classList.add('hidden');
+    [...records].reverse().forEach(r => {
+      const div = document.createElement('div');
+      div.className = 'flex items-center gap-3 bg-slate-700 rounded-lg px-3 py-2 text-sm';
+      div.innerHTML = `<span>${r.emoji}</span><span class="font-medium text-slate-200">${r.name}</span><span class="text-slate-400">${r.amount}ml</span><span class="text-amber-400 text-xs">☕${r.caffeine}mg</span><span class="text-slate-500 text-xs ml-auto">${r.time}</span><button onclick="deleteRecord('${r.id}')" class="text-slate-500 hover:text-red-400 text-xs ml-2" aria-label="削除">✕</button>`;
+      list.appendChild(div);
+    });
+  }
+
+  drawWaterChart(recommended, totalWater);
+  drawCaffeineChart(timeline, nowH);
+}
+
+document.getElementById('addDrink').addEventListener('click', addDrink);
+document.getElementById('drinkType').addEventListener('change', updatePreview);
+document.getElementById('drinkAmount').addEventListener('input', updatePreview);
+document.getElementById('weight').addEventListener('change', render);
+document.getElementById('btnClearDay').addEventListener('click', () => {
+  if (confirm('今日のデータを全て消去しますか？')) { records = []; save(); render(); }
+});
+
+setDefaultTime();
+updatePreview();
+render();
+setInterval(render, 60000); // Update caffeine every minute
+</script>
+</body>
+</html>
